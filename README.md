@@ -1,6 +1,6 @@
 # Agent VM
 
-Run T3, Pi, Executor and Langfuse on one x86-64 exe.dev VM. A trusted operator can use T3 in a browser or run Pi over SSH. Everyone who can steer the profile can use its connected apps and the VM user's shell. Give web access and T3 pairing links only to people you trust with that access.
+Run T3, Pi, Executor and Langfuse on one x86-64 exe.dev VM. A trusted operator can use T3 in a browser or run Pi over SSH. Everyone who can steer the profile can use its connected apps and the VM user's shell. Grant private exe.dev web access only to people you trust with that access. Keep the VM’s web proxy private.
 
 ## Install
 
@@ -16,11 +16,17 @@ ssh exe.dev share port "$vm" 3773
 
 The installer prints your three HTTPS addresses. T3 uses `https://VM.exe.xyz/`, Executor uses `https://VM.exe.xyz:4400/`, and Langfuse uses `https://VM.exe.xyz:3000/`. Replace `VM` with the name you created. The exe.dev proxy authenticates visitors on all three. Docker volumes hold Executor and Langfuse data. Per-VM secrets live in `~/.config/agent-vm/` and T3 keeps its state in `~/.t3/`.
 
-## Pair a browser
+## Invite a teammate
 
-1. On the Mac run `ssh exe.dev share add "$vm" teammate@example.com` for the trusted teammate. They open the T3 URL and sign in to exe.dev with that email. A fresh private browser should reach the exe.dev sign-in screen.
-2. Run `ssh "$vm.exe.xyz" '~/.local/bin/pair-browser'`. Give the teammate the one-time pairing link privately. It expires in ten minutes. Open it in the browser that completed exe.dev sign-in. On **Pair with this environment**, paste the printed token if the field is empty, then select **Continue**.
-3. The workspace should show the VM project and provider status. Open **Toggle terminal drawer** and run `pi` on the VM. The new-thread composer uses T3's selected provider. To revoke a browser, revoke its T3 session and remove its exe.dev share.
+On your Mac, grant web access once:
+
+```sh
+ssh exe.dev share add "$vm" teammate@example.com
+```
+
+Send the teammate `https://VM.exe.xyz/`. They open it in their own browser and sign in to exe.dev with the invited email. The workspace opens automatically. The VM exchanges a one-time T3 grant for a secure browser cookie after exe.dev verifies access. Each browser gets its own session in the shared workspace.
+
+In T3, open **Toggle terminal drawer** to run `pi` on the VM. The new-thread composer uses T3's selected provider. To remove a teammate's web access, run `ssh exe.dev share remove "$vm" teammate@example.com`.
 
 ## Account setup
 

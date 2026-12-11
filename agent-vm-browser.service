@@ -1,0 +1,14 @@
+[Unit]
+Description=Private exe.dev browser access to T3
+After=t3code.service
+Requires=t3code.service
+
+[Service]
+EnvironmentFile=%h/.config/agent-vm/browser.env
+ExecStart=%h/.local/bin/agent-vm-browser
+Restart=always
+RestartSec=2
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

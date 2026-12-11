@@ -71,6 +71,18 @@ touch "$state/executor.env"
 chmod 600 "$state/executor.env"
 python3 configure.py
 docker compose --project-directory "$state" up -d --wait --wait-timeout 240
+# Build the loopback-only browser gateway from the standard library.
+if ! command -v go >/dev/null; then
+  sudo apt-get update -qq
+  sudo apt-get install -y golang-go
+fi
+CGO_ENABLED=0 GOTOOLCHAIN=go1.27.5 go build -trimpath -o "$scratch/agent-vm-browser" browser.go
+browser_changed=false
+if ! cmp -s "$scratch/agent-vm-browser" "$bin/agent-vm-browser"; then
+  mv -f "$scratch/agent-vm-browser" "$bin/agent-vm-browser"
+  browser_changed=true
+fi
+echo "VM_HOST=$VM_HOST" > "$state/browser.env"
 unit="$HOME/.config/systemd/user/t3code.service"
 uid=$(id -u)
 sudo loginctl enable-linger "$(id -un)"
@@ -84,7 +96,17 @@ if ! cmp -s t3code.service "$unit"; then
   systemctl --user restart t3code.service
 fi
 systemctl --user enable --now t3code.service
-for url in http://127.0.0.1:3773/ http://127.0.0.1:4400/health http://127.0.0.1:3000/api/public/health; do
+browser_unit="$HOME/.config/systemd/user/agent-vm-browser.service"
+if ! cmp -s agent-vm-browser.service "$browser_unit"; then
+  install -m 644 agent-vm-browser.service "$browser_unit"
+  systemctl --user daemon-reload
+  browser_changed=true
+fi
+if $browser_changed; then
+  systemctl --user restart agent-vm-browser.service
+fi
+systemctl --user enable --now agent-vm-browser.service
+for url in http://127.0.0.1:3773/_agent-vm/ready http://127.0.0.1:13773/api/auth/session http://127.0.0.1:4400/health http://127.0.0.1:3000/api/public/health; do
   curl -fsS --retry 90 --retry-all-errors --retry-delay 2 --max-time 5 "$url" -o /dev/null
 done
 echo "T3 https://$VM_HOST/   Executor https://$VM_HOST:4400/   Langfuse https://$VM_HOST:3000/"

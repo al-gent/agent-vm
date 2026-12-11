@@ -102,7 +102,8 @@ def delivery():
     raise ValueError(f"trace {trace} missing from Langfuse after 90s")
 
 
-for label, url in (("T3", "http://127.0.0.1:3773/"), ("Executor", "http://127.0.0.1:4400/health"),
+for label, url in (("T3 browser gateway", "http://127.0.0.1:3773/_agent-vm/ready"),
+                   ("T3", "http://127.0.0.1:13773/api/auth/session"), ("Executor", "http://127.0.0.1:4400/health"),
                    ("Langfuse", "http://127.0.0.1:3000/api/public/health")):
     check("service " + label, lambda url=url: ready(url))
 check("sign-in ChatGPT (codex login --device-auth, then connect-chatgpt)", model)

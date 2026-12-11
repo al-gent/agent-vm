@@ -7,7 +7,7 @@ StartLimitBurst=10
 WorkingDirectory=%h
 Environment=T3CODE_HOME=%h/.t3
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
-ExecStart=%h/.local/share/agent-vm/runtime/t3-0.1.14/t3 --no-browser --mode web --host 127.0.0.1 --port 3773 --auto-bootstrap-project-from-cwd
+ExecStart=%h/.local/share/agent-vm/runtime/t3-0.1.14/t3 --no-browser --mode web --host 127.0.0.1 --port 13773 --auto-bootstrap-project-from-cwd
 Restart=always
 RestartSec=5
 KillMode=mixed
