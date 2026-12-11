@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd -- "$(dirname -- "$(realpath -- "$0")")"
-src=$PWD
 state=$HOME/.config/agent-vm
 runtime=$HOME/.local/share/agent-vm/runtime
 bin=$HOME/.local/bin
@@ -55,9 +54,15 @@ fi
 release executor-2.0.0-beta.79 https://github.com/UsefulSoftwareCo/executor/releases/download/executor%402.0.0-beta.79/executor-2.0.0-beta.79-linux-x64.tgz 5c0fba1e77db7866b4dcb5addf80f9227c8f917f21c74141d2f9f61176ca9efe 1
 ln -sfn "$runtime/executor-2.0.0-beta.79/executor" "$bin/executor"
 
-install -m 644 telemetry/package*.json "$deps/"
-docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$deps:/work" -w /work \
-  node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 npm ci --ignore-scripts --no-audit --no-fund
+lock=$(sha256sum telemetry/package-lock.json | cut -d' ' -f1)
+if [[ ! -d "$runtime/otel-$lock" ]]; then
+  mkdir "$scratch/otel"
+  install -m 644 telemetry/package*.json "$scratch/otel/"
+  docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$scratch/otel:/work" -w /work \
+    node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 npm ci --ignore-scripts --no-audit --no-fund
+  mv "$scratch/otel" "$runtime/otel-$lock"
+fi
+ln -sfn "$runtime/otel-$lock" "$deps/current"
 install -m 600 pi/*.ts "$profile/extensions/"
 install -m 700 pi/chatgpt-credential "$profile/bin/"
 install -m 755 bin/* "$bin/"
@@ -66,9 +71,13 @@ touch "$state/executor.env"
 chmod 600 "$state/executor.env"
 python3 configure.py
 docker compose --project-directory "$state" up -d --wait --wait-timeout 240
-install -m 644 t3code.service "$HOME/.config/systemd/user/"
+unit="$HOME/.config/systemd/user/t3code.service"
 sudo loginctl enable-linger "$(id -un)"
-systemctl --user daemon-reload
+if ! cmp -s t3code.service "$unit"; then
+  install -m 644 t3code.service "$unit"
+  systemctl --user daemon-reload
+  systemctl --user restart t3code.service
+fi
 systemctl --user enable --now t3code.service
 for url in http://127.0.0.1:3773/ http://127.0.0.1:4400/health http://127.0.0.1:3000/api/public/health; do
   curl -fsS --retry 90 --retry-all-errors --retry-delay 2 --max-time 5 "$url" -o /dev/null

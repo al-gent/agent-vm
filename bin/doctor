@@ -41,9 +41,18 @@ def command(*args):
     return subprocess.check_output(args, stderr=subprocess.DEVNULL, text=True, timeout=30)
 
 
+def ready(url):
+    request(url)
+    return "HTTP ready"
+
+
 def model():
-    command(home / ".pi/agent/bin/chatgpt-credential")
-    if "openai-codex" not in json.loads((home / ".pi/agent/auth.json").read_text()):
+    try:
+        command(home / ".pi/agent/bin/chatgpt-credential")
+    except subprocess.CalledProcessError:
+        raise ValueError("VM ChatGPT login unavailable") from None
+    auth = home / ".pi/agent/auth.json"
+    if not auth.exists() or json.loads(auth.read_text()).get("openai-codex", {}).get("type") != "oauth":
         raise ValueError("run connect-chatgpt")
     return "VM ChatGPT login and Pi profile"
 
@@ -53,8 +62,16 @@ def executor(name):
         authorization = (state / "pi-authorization").read_text().strip()
     else:
         authorization = "Bearer " + json.loads((state / "executor-admin.json").read_text())["token"]
-    request("http://127.0.0.1:4400/api/context", headers={"Authorization": authorization})
-    return "organization accessible"
+    headers = {"Authorization": authorization}
+    base = "http://127.0.0.1:4400/api"
+    context = json.loads(request(base + "/context", headers=headers))
+    if name == "Pi":
+        return "organization accessible"
+    organization = context["organization"]
+    inventory = json.loads(request(f"{base}/organizations/{organization}/inventory", headers=headers))
+    linked = {link["app"] for link in inventory["links"]}
+    apps = [app["name"] for app in inventory["apps"] if app["id"] in linked]
+    return "apps with linked accounts: " + (", ".join(apps) or "none")
 
 
 def discovery():
@@ -87,7 +104,7 @@ def delivery():
 
 for label, url in (("T3", "http://127.0.0.1:3773/"), ("Executor", "http://127.0.0.1:4400/health"),
                    ("Langfuse", "http://127.0.0.1:3000/api/public/health")):
-    check("service " + label, lambda url=url: (request(url), "HTTP ready")[1])
+    check("service " + label, lambda url=url: ready(url))
 check("sign-in ChatGPT (codex login --device-auth, then connect-chatgpt)", model)
 for name in ("Pi", "SSH operator"):
     check("sign-in " + name + " (connect-executor)", lambda name=name: executor(name))

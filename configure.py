@@ -3,7 +3,6 @@ import base64
 import json
 import os
 import secrets
-import socket
 import tempfile
 from pathlib import Path
 
@@ -38,7 +37,14 @@ if not env.exists():
                   LANGFUSE_AUTHORIZATION=f"Basic {basic}")
     write(env, "".join(f"{key}={value}\n" for key, value in values.items()))
 
-update(profile / "settings.json", lambda v: v.update(defaultProvider="openai-codex", defaultModel="gpt-5.6-luna"))
+def defaults(settings):
+    if settings.get("defaultProvider") != "openai-codex":
+        settings.update(defaultProvider="openai-codex", defaultModel="gpt-5.6-luna")
+    else:
+        settings.setdefault("defaultModel", "gpt-5.6-luna")
+
+
+update(profile / "settings.json", defaults)
 update(profile / "mcp.json", lambda v: v.setdefault("mcpServers", {}).update(executor={
     "url": "http://127.0.0.1:4400/mcp",
     "headers": {"Authorization": "!cat " + str(state / "pi-authorization")},

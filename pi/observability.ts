@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 // Resolve the pinned telemetry packages independently of Pi's bundled runtime.
-const dep = createRequire(join(homedir(), ".local/share/pi-observability/package.json"));
+const dep = createRequire(join(homedir(), ".local/share/pi-observability/current/package.json"));
 const { ROOT_CONTEXT, trace, SpanStatusCode } = dep("@opentelemetry/api");
 const { BasicTracerProvider, BatchSpanProcessor } = dep("@opentelemetry/sdk-trace-base");
 const { resourceFromAttributes } = dep("@opentelemetry/resources");
@@ -17,7 +17,7 @@ const supabaseGet = "tools.supabase.projects.v1GetProject";
 function previewText(text: string) {
   const clean = text
     .replace(/-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?(?:-----END [^-]*PRIVATE KEY-----|$)/g, "[redacted key]")
-    .replace(/\b(?:sbp_|sb_secret_|sk-|gh[pousr]_|github_pat_|xox[baprs]-|GOCSPX-|AIza|eyJ[A-Za-z0-9_-]+\.)[A-Za-z0-9._-]+/g, "[redacted]")
+    .replace(/\b(?:exp_[A-Za-z0-9]{12}|sbp_|sb_secret_|sk-|gh[pousr]_|github_pat_|xox[baprs]-|GOCSPX-|AIza|eyJ[A-Za-z0-9_-]+\.)[A-Za-z0-9._-]+/g, "[redacted]")
     .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9+/_.=~-]+/gi, "$1 [redacted]")
     .replace(/(["']?(?:password|passwd|client[_ -]?secret|(?:access|refresh)[_ -]?token|api[_ -]?key|authorization|token)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi, "$1[redacted]")
     .replace(/(\b[a-z][a-z0-9+.-]*:\/\/)[^\s/@]+:[^\s/@]+@/gi, "$1[redacted]@");
@@ -148,7 +148,6 @@ export default function (pi: ExtensionAPI) {
     generation.setAttribute("langfuse.observation.input", JSON.stringify({
       userRequest: prompt, precedingToolResults: recentResults.slice(-8),
     }));
-
   });
   pi.on("message_end", event => {
     const m = event.message;
