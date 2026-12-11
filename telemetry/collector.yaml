@@ -1,0 +1,15 @@
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+exporters:
+  otlp_http/langfuse:
+    traces_endpoint: http://langfuse-web:3000/api/public/otel/v1/traces
+    headers:
+      Authorization: ${env:LANGFUSE_AUTHORIZATION}
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      exporters: [otlp_http/langfuse]

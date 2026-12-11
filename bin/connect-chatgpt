@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""Use the current VM's Codex ChatGPT sign-in for Pi; the extension handles refresh."""
+import base64
+import json
+import os
+import subprocess
+import tempfile
+from pathlib import Path
+
+agent = Path.home() / ".pi/agent"
+access = subprocess.check_output([agent / "bin/chatgpt-credential"], text=True, timeout=20).strip()
+claims = json.loads(base64.urlsafe_b64decode(access.split(".")[1] + "==="))
+auth = agent / "auth.json"
+data = json.loads(auth.read_text()) if auth.exists() else {}
+data["openai-codex"] = {
+    "type": "oauth", "access": access, "expires": (claims["exp"] - 120) * 1000,
+    "refresh": "", "accountId": claims["https://api.openai.com/auth"]["chatgpt_account_id"],
+}
+with tempfile.NamedTemporaryFile(dir=agent, mode="w", delete=False) as out:
+    json.dump(data, out)
+os.replace(out.name, auth)
+print("Pi is connected to the VM's ChatGPT sign-in.")

@@ -1,0 +1,15 @@
+#!/usr/bin/env python3
+import json
+import os
+import sys
+from pathlib import Path
+
+home = Path.home()
+try:
+    account = json.loads((home / ".config/agent-vm/executor-admin.json").read_text())
+except FileNotFoundError:
+    sys.exit("Run connect-executor to provision the SSH operator credential.")
+os.environ["EXECUTOR_ACCESS_TOKEN"] = account["token"]
+exe = str(home / ".local/bin/executor")
+os.execv(exe, [exe, "apps", *sys.argv[1:], "--host", "http://127.0.0.1:4400",
+               "--organization", account["organization"]])

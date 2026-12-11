@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "$(realpath -- "$0")")"
+src=$PWD
+state=$HOME/.config/agent-vm
+runtime=$HOME/.local/share/agent-vm/runtime
+bin=$HOME/.local/bin
+profile=$HOME/.pi/agent
+deps=$HOME/.local/share/pi-observability
+export PATH="$bin:$PATH"
+export VM_HOST
+VM_HOST=$(hostname -f)
+[[ $(uname -sm) == "Linux x86_64" && $VM_HOST =~ ^[a-z0-9-]+\.exe\.xyz$ && $EUID != 0 ]] || {
+  echo "Run as the login user on an x86-64 exe.dev VM." >&2; exit 1;
+}
+install -d -m 700 "$state"
+exec 9>"$state/install.lock"
+flock 9
+mkdir -p "$runtime" "$bin" "$deps" "$profile"/{bin,extensions} "$HOME/.config/systemd/user"
+scratch=$(mktemp -d "$runtime/.install.XXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+
+release() {
+  local name=$1 url=$2 digest=$3 strip=$4
+  if [[ ! -d "$runtime/$name" ]]; then
+    curl -fLsS --retry 3 "$url" -o "$scratch/archive"
+    echo "$digest  $scratch/archive" | sha256sum -c -
+    mkdir "$scratch/$name"
+    tar -xzf "$scratch/archive" --strip-components="$strip" -C "$scratch/$name"
+    mv "$scratch/$name" "$runtime/$name"
+  fi
+}
+
+if ! docker compose version >/dev/null 2>&1; then
+  sudo apt-get update -qq
+  sudo apt-get install -y docker.io docker-compose-v2
+fi
+sudo systemctl enable --now docker
+# sudo works on first install even before a new docker group membership takes effect.
+if ! docker info >/dev/null 2>&1; then
+  docker() { sudo --preserve-env=VM_HOST docker "$@"; }
+fi
+
+release t3-0.1.14 https://github.com/pingdotgg/t3code/releases/download/v0.1.14/t3-0.1.14-linux-x64.tar.gz fa7dac81fc43fe23a0fca9aff1dfbbd3aee1c34de8081a5c3055246153ced0d2 1
+ln -sfn "$runtime/t3-0.1.14/t3" "$bin/t3"
+if [[ $(pi --version 2>/dev/null || true) != 1.8.0 ]]; then
+  release pi-1.8.0 https://github.com/earendil-works/pi/releases/download/v1.8.0/pi-linux-x64.tar.gz acb943e33e71fe6f4db786f869724d3f43fa20dccac5d6b6b7e0d7461831a2f0 1
+  ln -sfn "$runtime/pi-1.8.0/pi" "$bin/pi"
+fi
+if [[ $(codex --version 2>/dev/null || true) != "codex-cli 0.175.0" ]]; then
+  release codex-0.175.0 https://github.com/openai/codex/releases/download/rust-v0.175.0/codex-x86_64-unknown-linux-musl.tar.gz 9ed2110b4f0a2792faa7ee5a6bec2c56c14204470affbdef0f03c4c184299c42 0
+  ln -sfn "$runtime/codex-0.175.0/codex-x86_64-unknown-linux-musl" "$bin/codex"
+fi
+[[ $(pi --version) == 1.8.0 && $(codex --version) == "codex-cli 0.175.0" ]]
+release executor-2.0.0-beta.79 https://github.com/UsefulSoftwareCo/executor/releases/download/executor%402.0.0-beta.79/executor-2.0.0-beta.79-linux-x64.tgz 5c0fba1e77db7866b4dcb5addf80f9227c8f917f21c74141d2f9f61176ca9efe 1
+ln -sfn "$runtime/executor-2.0.0-beta.79/executor" "$bin/executor"
+
+install -m 644 telemetry/package*.json "$deps/"
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$deps:/work" -w /work \
+  node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 npm ci --ignore-scripts --no-audit --no-fund
+install -m 600 pi/*.ts "$profile/extensions/"
+install -m 700 pi/chatgpt-credential "$profile/bin/"
+install -m 755 bin/* "$bin/"
+install -m 644 compose.yaml telemetry/collector.yaml "$state/"
+touch "$state/executor.env"
+chmod 600 "$state/executor.env"
+python3 configure.py
+docker compose --project-directory "$state" up -d --wait --wait-timeout 240
+install -m 644 t3code.service "$HOME/.config/systemd/user/"
+sudo loginctl enable-linger "$(id -un)"
+systemctl --user daemon-reload
+systemctl --user enable --now t3code.service
+for url in http://127.0.0.1:3773/ http://127.0.0.1:4400/health http://127.0.0.1:3000/api/public/health; do
+  curl -fsS --retry 90 --retry-all-errors --retry-delay 2 --max-time 5 "$url" -o /dev/null
+done
+echo "T3 https://$VM_HOST/   Executor https://$VM_HOST:4400/   Langfuse https://$VM_HOST:3000/"
+echo "Next: follow Account setup in the README, then run ~/.local/bin/doctor."

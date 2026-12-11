@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Probe service readiness, sign-ins, MCP discovery, and actual OTLP delivery."""
+import argparse
+import json
+import os
+import secrets
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--trace-id", help="verify that a previously delivered trace survives")
+args = parser.parse_args()
+home = Path.home()
+state = home / ".config/agent-vm"
+os.environ["PATH"] = str(home / ".local/bin") + ":" + os.environ["PATH"]
+failed = False
+
+
+def check(label, operation):
+    global failed
+    try:
+        print(f"OK       {label} — {operation()}")
+    except Exception as exc:
+        failed = True
+        print(f"CHECK    {label} — {exc}")
+
+
+def request(url, payload=None, headers=None):
+    req = urllib.request.Request(url, headers=headers or {})
+    if payload is not None:
+        req.add_header("Content-Type", "application/json")
+        req.data = json.dumps(payload).encode()
+    with urllib.request.urlopen(req, timeout=8) as response:
+        return response.read()
+
+
+def command(*args):
+    return subprocess.check_output(args, stderr=subprocess.DEVNULL, text=True, timeout=30)
+
+
+def model():
+    command(home / ".pi/agent/bin/chatgpt-credential")
+    if "openai-codex" not in json.loads((home / ".pi/agent/auth.json").read_text()):
+        raise ValueError("run connect-chatgpt")
+    return "VM ChatGPT login and Pi profile"
+
+
+def executor(name):
+    if name == "Pi":
+        authorization = (state / "pi-authorization").read_text().strip()
+    else:
+        authorization = "Bearer " + json.loads((state / "executor-admin.json").read_text())["token"]
+    request("http://127.0.0.1:4400/api/context", headers={"Authorization": authorization})
+    return "organization accessible"
+
+
+def discovery():
+    report = json.loads(command("pi", "mcp", "list", "--json"))
+    server = next(s for s in report["servers"] if s["name"] == "executor")
+    if server["state"] != "connected" or not {"call", "search", "describe"} <= set(server["tools"]):
+        raise ValueError("Executor MCP tools unavailable")
+    return ", ".join(server["tools"])
+
+
+def delivery():
+    env = dict(line.split("=", 1) for line in (state / ".env").read_text().splitlines())
+    trace = args.trace_id or secrets.token_hex(16)
+    if len(trace) != 32 or not all(c in "0123456789abcdef" for c in trace):
+        raise ValueError("expected 32 lowercase hexadecimal digits")
+    if not args.trace_id:
+        now = time.time_ns()
+        span = {"traceId": trace, "spanId": secrets.token_hex(8), "name": "doctor.delivery",
+                "kind": 1, "startTimeUnixNano": str(now), "endTimeUnixNano": str(now + 1000)}
+        request("http://127.0.0.1:2431/v1/traces",
+                {"resourceSpans": [{"scopeSpans": [{"spans": [span]}]}]})
+    url = "http://127.0.0.1:3000/api/public/v2/observations?fields=core&traceId=" + trace
+    for _ in range(45):
+        result = json.loads(request(url, headers={"Authorization": env["LANGFUSE_AUTHORIZATION"]}))
+        if any(row["traceId"] == trace for row in result["data"]):
+            return trace
+        time.sleep(2)
+    raise ValueError(f"trace {trace} missing from Langfuse after 90s")
+
+
+for label, url in (("T3", "http://127.0.0.1:3773/"), ("Executor", "http://127.0.0.1:4400/health"),
+                   ("Langfuse", "http://127.0.0.1:3000/api/public/health")):
+    check("service " + label, lambda url=url: (request(url), "HTTP ready")[1])
+check("sign-in ChatGPT (codex login --device-auth, then connect-chatgpt)", model)
+for name in ("Pi", "SSH operator"):
+    check("sign-in " + name + " (connect-executor)", lambda name=name: executor(name))
+check("tool discovery", discovery)
+check("trace delivery" if not args.trace_id else "trace history", delivery)
+sys.exit(int(failed))

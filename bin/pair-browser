@@ -1,0 +1,3 @@
+#!/bin/sh
+set -eu
+exec "$HOME/.local/share/agent-vm/runtime/t3-0.1.14/t3" auth pairing create --ttl 10m --base-url "https://$(hostname -f)" --label "${1:-Browser operator}"
