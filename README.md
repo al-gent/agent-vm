@@ -20,7 +20,7 @@ The installer prints your three HTTPS addresses. T3 uses `https://VM.exe.xyz/`, 
 
 1. On the Mac run `ssh exe.dev share add "$vm" teammate@example.com` for the trusted teammate. They open the T3 URL and sign in to exe.dev with that email. A fresh private browser should reach the exe.dev sign-in screen.
 2. Run `ssh "$vm.exe.xyz" '~/.local/bin/pair-browser'`. Give the teammate the one-time pairing link privately. It expires in ten minutes. Open it in the browser that completed exe.dev sign-in. On **Pair with this environment**, paste the printed token if the field is empty, then select **Continue**.
-3. The workspace should show the VM project and provider status. Use T3's terminal to run `pi` on the VM. The new-thread composer uses T3's selected provider. To revoke a browser, revoke its T3 session and remove its exe.dev share.
+3. The workspace should show the VM project and provider status. Open **Toggle terminal drawer** and run `pi` on the VM. The new-thread composer uses T3's selected provider. To revoke a browser, revoke its T3 session and remove its exe.dev share.
 
 ## Account setup
 
@@ -34,7 +34,7 @@ connect-chatgpt
 
 Complete the device login in your own ChatGPT account. Pi uses the VM login and refreshes through Codex. Run `connect-chatgpt` again after switching accounts. If your subscription offers a different model, select an available `openai-codex` model in Pi.
 
-Open the Executor URL and create the first administrator and organization. Use **Add app** and connect whichever services this VM should reach. Under **Account settings → Tokens**, create two organization-limited tokens for that organization, one for Pi and one for SSH administration. Run `connect-executor` and paste each token at its hidden prompt. Run `pi mcp list` to see Executor's tools, and `executor-admin --help` for SSH app management.
+Open the Executor URL and create the first administrator and organization. On **Connect your assistant**, select **Skip for now** to continue to app setup. Use **Add app** and connect whichever services this VM should reach. Under **Account settings → Tokens**, create two organization-limited tokens for that organization, one for Pi and one for SSH administration. Run `connect-executor` and paste each token at its hidden prompt. Run `pi mcp list` to see Executor's tools, and `executor-admin --help` for SSH app management.
 
 For Google, configure your web OAuth client with `https://VM.exe.xyz:4400/api/oauth/callback`. If the app needs host-supplied client credentials, set `EXECUTOR_OAUTH_GOOGLE_CLIENT_ID` and `EXECUTOR_OAUTH_GOOGLE_CLIENT_SECRET` in `~/.config/agent-vm/executor.env` on the VM and rerun `~/agent-vm/install`. Complete consent in the Executor dashboard. Supabase can use a separately connected account in its own app. Installation provisions neither integration.
 
