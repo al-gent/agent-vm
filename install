@@ -72,7 +72,12 @@ chmod 600 "$state/executor.env"
 python3 configure.py
 docker compose --project-directory "$state" up -d --wait --wait-timeout 240
 unit="$HOME/.config/systemd/user/t3code.service"
+uid=$(id -u)
 sudo loginctl enable-linger "$(id -un)"
+sudo systemctl start "user@$uid.service"
+# exe.dev can accept SSH during boot before PAM supplies the user bus address.
+export XDG_RUNTIME_DIR="/run/user/$uid"
+export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 if ! cmp -s t3code.service "$unit"; then
   install -m 644 t3code.service "$unit"
   systemctl --user daemon-reload
